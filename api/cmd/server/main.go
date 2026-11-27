@@ -47,6 +47,7 @@ func main() {
 
 	// 未初始化时引导前端去 /setup，其余接口仍可访问（前端自行判断）
 	authH := auth.NewHandler(db, cfg.JWTSecret)
+	adminH := auth.NewAdminHandler(db)
 	metaH := meta.NewHandler(db)
 	dataH := data.NewHandler(db, metaH)
 	sysH := setup.NewSystemHandler(db)
@@ -58,12 +59,16 @@ func main() {
 
 	// 需要登录
 	protected := api.Group("")
-	protected.Use(middleware.JWT(cfg.JWTSecret))
+	protected.Use(middleware.JWT(cfg.JWTSecret, db))
 	{
-		api.GET("/auth/profile", authH.Profile)
+		protected.GET("/auth/profile", authH.Profile)
 		metaH.Register(protected)
 		dataH.Register(protected)
 		sysH.Register(protected)
+		// 用户/角色/部门管理：需要 admin:* 权限
+		admin := protected.Group("")
+		admin.Use(middleware.RequirePerm("admin:*"))
+		adminH.Register(admin)
 	}
 
 	// 静态文件：嵌入模式（单 exe）优先，否则读磁盘目录

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Steps, Input, Select, message, Typography, Divider, Tag } from 'antd'
 import { CheckCircleOutlined, CloudServerOutlined, SettingOutlined, UserOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { api } from '../api/client'
+import { saveAuth } from '../stores/auth'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -47,6 +48,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
       try {
         const data: any = await api.post('/setup/finish', form)
         localStorage.setItem('metadesk_token', data.token)
+        saveAuth(data.user, data.permissions || ['*'])
         message.success('初始化完成')
         onDone()
         window.location.href = '/'

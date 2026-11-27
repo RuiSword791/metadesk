@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Layout, Menu, Avatar, Dropdown, Button, message } from 'antd'
 import {
   DashboardOutlined, AppstoreOutlined, DatabaseOutlined, SettingOutlined,
-  LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
+  LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, TeamOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { api, clearToken, getToken } from '../api/client'
+import { getAuth, hasPerm, clearAuth } from '../stores/auth'
 
 const { Sider, Header, Content } = Layout
 
@@ -21,11 +22,15 @@ export default function MainLayout() {
   }, [location.pathname])
 
   const logout = () => {
-    clearToken()
+    clearToken(); clearAuth()
     window.location.href = '/login'
   }
 
-  const menuItems = [
+  const canAdmin = hasPerm('admin:*')
+  const { user } = getAuth()
+  const displayName = user.nickname || user.username || '管理员'
+
+  const menuItems: any[] = [
     { key: '/', icon: <DashboardOutlined />, label: '控制台' },
     { key: '/entities', icon: <AppstoreOutlined />, label: '元数据设计' },
     {
@@ -37,8 +42,19 @@ export default function MainLayout() {
         label: e.name,
       })),
     },
-    { key: '/system', icon: <SettingOutlined />, label: '系统设置' },
   ]
+  if (canAdmin) {
+    menuItems.push({
+      key: 'access',
+      icon: <SafetyCertificateOutlined />,
+      label: '访问控制',
+      children: [
+        { key: '/users', label: '用户管理' },
+        { key: '/roles', label: '角色权限' },
+      ],
+    })
+  }
+  menuItems.push({ key: '/system', icon: <SettingOutlined />, label: '系统设置' })
 
   const selectedKey = location.pathname.startsWith('/data/')
     ? location.pathname
@@ -62,8 +78,8 @@ export default function MainLayout() {
             onClick={() => setCollapsed(!collapsed)} />
           <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: logout }] }}>
             <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Avatar style={{ background: '#4f46e5' }}>A</Avatar>
-              <span>管理员</span>
+              <Avatar style={{ background: '#4f46e5' }}>{displayName.charAt(0).toUpperCase()}</Avatar>
+              <span>{displayName}</span>
             </div>
           </Dropdown>
         </Header>

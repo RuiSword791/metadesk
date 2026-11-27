@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Input, Checkbox, message } from 'antd'
 import { UserOutlined, LockOutlined } from '@ant-design/icons'
 import { api, setToken } from '../api/client'
+import { saveAuth } from '../stores/auth'
 
 export default function Login() {
   const [username, setUsername] = useState('admin')
@@ -17,6 +18,7 @@ export default function Login() {
     try {
       const data: any = await api.post('/auth/login', { username, password })
       setToken(data.token)
+      saveAuth(data.user, data.permissions || [])
       window.location.href = '/'
     } catch (e: any) {
       message.error(e.message)

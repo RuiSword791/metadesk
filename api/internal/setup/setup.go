@@ -213,7 +213,10 @@ func (h *Handler) Finish(c *gin.Context) {
 	tx.Commit()
 
 	token, _ := auth.GenerateToken(h.secret, admin.ID, admin.Username, 12*time.Hour)
-	response.OKWithMessage(c, gin.H{"token": token, "user": admin}, "初始化完成")
+	response.OKWithMessage(c, gin.H{
+		"token": token, "user": admin,
+		"permissions": []string{"*"}, "is_admin": true,
+	}, "初始化完成")
 }
 
 // RequireSetup 未完成初始化时要求走向导（在 main 里作为全局判断）

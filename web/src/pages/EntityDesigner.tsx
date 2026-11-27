@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Card, Button, Table, Tag, Modal, Form, Input, Select, Space, Popconfirm, message, Typography, Descriptions } from 'antd'
+import { Card, Button, Table, Tag, Modal, Form, Input, Select, Space, Popconfirm, message, Typography, Descriptions, Switch } from 'antd'
 import { PlusOutlined, ArrowLeftOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons'
 import { api } from '../api/client'
 
@@ -11,10 +11,15 @@ const fieldTypes = [
   { value: 'number', label: '数字' }, { value: 'integer', label: '整数' },
   { value: 'boolean', label: '布尔' }, { value: 'date', label: '日期' },
   { value: 'datetime', label: '日期时间' }, { value: 'enum', label: '枚举' },
-  { value: 'multiselect', label: '多选' }, { value: 'reference', label: '关联' },
+  { value: 'multiselect', label: '多选' }, { value: 'email', label: '邮箱' },
+  { value: 'url', label: 'URL' }, { value: 'reference', label: '关联' },
   { value: 'image', label: '图片' }, { value: 'file', label: '文件' },
   { value: 'richtext', label: '富文本' }, { value: 'json', label: 'JSON' },
 ]
+
+const typesWithOptions = ['enum', 'multiselect']
+const typesWithRange = ['number', 'integer']
+const typesWithLength = ['string', 'text']
 
 export default function EntityDesigner() {
   const { id } = useParams()
@@ -24,6 +29,7 @@ export default function EntityDesigner() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form] = Form.useForm()
+  const [formType, setFormType] = useState('string')
 
   const load = () => {
     api.get(`/meta/entities/${id}`).then(setData).catch(() => {})
@@ -38,20 +44,55 @@ export default function EntityDesigner() {
   const openModal = (f?: any) => {
     setEditing(f || null)
     form.resetFields()
+    let options: any = {}
     if (f) {
-      let options = {}
       try { options = JSON.parse(f.options || '{}') } catch {}
-      form.setFieldsValue({ ...f, ...options, enumValues: (options as any).values?.join(',') })
     }
+    setFormType(f?.type || 'string')
+    form.setFieldsValue({
+      ...f,
+      ...options,
+      enumValues: (options.values || []).map((v: any) => typeof v === 'string' ? v : v.value).join(','),
+      showInList: options.show_in_list !== false,
+      showInForm: options.show_in_form !== false,
+      unique: !!options.unique,
+      readonly: !!options.readonly,
+      min: options.min, max: options.max,
+      min_length: options.min_length, max_length: options.max_length,
+      pattern: options.pattern, format: options.format,
+      placeholder: options.placeholder, help: options.help,
+    })
     setModalOpen(true)
   }
 
   const saveField = async () => {
     const values = await form.validateFields()
+    const options: any = {
+      show_in_list: !!values.showInList,
+      show_in_form: !!values.showInForm,
+      unique: !!values.unique,
+      readonly: !!values.readonly,
+    }
+    if (typesWithOptions.includes(values.type)) {
+      options.values = (values.enumValues || '').split(',').map((s: string) => s.trim()).filter(Boolean)
+    }
+    if (typesWithRange.includes(values.type)) {
+      if (values.min !== undefined && values.min !== null) options.min = Number(values.min)
+      if (values.max !== undefined && values.max !== null) options.max = Number(values.max)
+    }
+    if (typesWithLength.includes(values.type)) {
+      if (values.min_length !== undefined && values.min_length !== null) options.min_length = Number(values.min_length)
+      if (values.max_length !== undefined && values.max_length !== null) options.max_length = Number(values.max_length)
+      if (values.pattern) options.pattern = values.pattern
+      if (values.format) options.format = values.format
+    }
+    if (values.placeholder) options.placeholder = values.placeholder
+    if (values.help) options.help = values.help
+
     const payload: any = {
       code: values.code, name: values.name, type: values.type,
       required: !!values.required, sort: values.sort || 0,
-      options: values.type === 'enum' ? { values: (values.enumValues || '').split(',').map((s: string) => s.trim()).filter(Boolean) } : {},
+      options,
     }
     try {
       if (editing) {
@@ -78,13 +119,23 @@ export default function EntityDesigner() {
   }
 
   const columns = [
-    { title: '排序', dataIndex: 'sort', width: 70 },
+    { title: '排序', dataIndex: 'sort', width: 60 },
     { title: '字段名称', dataIndex: 'name' },
     { title: '编码', dataIndex: 'code', render: (v: string) => <code>{v}</code> },
     { title: '类型', dataIndex: 'type', render: (v: string) => <Tag color="blue">{fieldTypes.find(t => t.value === v)?.label || v}</Tag> },
     { title: '必填', dataIndex: 'required', render: (v: boolean) => v ? <Tag color="red">是</Tag> : <Text type="secondary">否</Text> },
     {
-      title: '操作', key: 'action', width: 120, render: (_: any, r: any) => (
+      title: '展示', key: 'display', render: (_: any, r: any) => {
+        let o: any = {}; try { o = JSON.parse(r.options || '{}') } catch {}
+        return <Space size={4}>
+          {o.show_in_list !== false && <Tag>列表</Tag>}
+          {o.show_in_form !== false && <Tag>表单</Tag>}
+          {o.unique && <Tag color="orange">唯一</Tag>}
+        </Space>
+      },
+    },
+    {
+      title: '操作', key: 'action', width: 100, render: (_: any, r: any) => (
         <Space>
           <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openModal(r)} />
           <Popconfirm title="删除字段？" onConfirm={async () => {
@@ -138,19 +189,46 @@ export default function EntityDesigner() {
         </Card>
       )}
 
-      <Modal title={editing ? '编辑字段' : '添加字段'} open={modalOpen} onOk={saveField} onCancel={() => setModalOpen(false)}>
+      <Modal title={editing ? '编辑字段' : '添加字段'} open={modalOpen} onOk={saveField} onCancel={() => setModalOpen(false)} width={560}>
         <Form form={form} layout="vertical">
-          <Form.Item name="name" label="字段名称" rules={[{ required: true }]}><Input placeholder="如：设备名称" /></Form.Item>
-          <Form.Item name="code" label="字段编码" rules={[{ required: true }]} extra="只能用小写字母、数字、下划线"><Input placeholder="如：name" disabled={!!editing} /></Form.Item>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Form.Item name="name" label="字段名称" rules={[{ required: true }]}><Input placeholder="如：设备名称" /></Form.Item>
+            <Form.Item name="code" label="字段编码" rules={[{ required: true }]} extra="小写字母、数字、下划线"><Input placeholder="如：name" disabled={!!editing} /></Form.Item>
+          </div>
           <Form.Item name="type" label="字段类型" rules={[{ required: true }]} initialValue="string">
-            <Select options={fieldTypes} />
+            <Select options={fieldTypes} onChange={setFormType} />
           </Form.Item>
-          <Form.Item name="enumValues" label="枚举值" extra="仅枚举类型需要，用逗号分隔，如：active,inactive">
-            <Input />
+          <Form.Item name="enumValues" label="枚举值" extra="枚举/多选专用，用逗号分隔">
+            <Input placeholder="active,inactive" disabled={!typesWithOptions.includes(formType)} />
           </Form.Item>
-          <Form.Item name="required" label="必填" valuePropName="checked" initialValue={false}>
-            <Select options={[{ value: false, label: '否' }, { value: true, label: '是' }]} />
-          </Form.Item>
+          {(typesWithRange.includes(formType)) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <Form.Item name="min" label="最小值"><Input type="number" placeholder="不限" /></Form.Item>
+              <Form.Item name="max" label="最大值"><Input type="number" placeholder="不限" /></Form.Item>
+            </div>
+          )}
+          {typesWithLength.includes(formType) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <Form.Item name="min_length" label="最短"><Input type="number" placeholder="不限" /></Form.Item>
+              <Form.Item name="max_length" label="最长"><Input type="number" placeholder="不限" /></Form.Item>
+              <Form.Item name="format" label="格式">
+                <Select allowClear options={[{ value: 'email', label: '邮箱' }, { value: 'url', label: 'URL' }, { value: 'date', label: '日期' }, { value: 'datetime', label: '日期时间' }]} />
+              </Form.Item>
+            </div>
+          )}
+          {typesWithLength.includes(formType) && (
+            <Form.Item name="pattern" label="正则校验" extra="选填，符合该正则才能保存">
+              <Input placeholder="^[A-Za-z0-9_]+$" />
+            </Form.Item>
+          )}
+          <Form.Item name="placeholder" label="输入提示"><Input placeholder="显示在输入框里的占位文字" /></Form.Item>
+          <Form.Item name="help" label="帮助说明"><Input placeholder="显示在表单字段下方的说明" /></Form.Item>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+            <Form.Item name="required" label="必填" valuePropName="checked"><Switch /></Form.Item>
+            <Form.Item name="unique" label="唯一" valuePropName="checked"><Switch /></Form.Item>
+            <Form.Item name="showInList" label="列表显示" valuePropName="checked"><Switch /></Form.Item>
+            <Form.Item name="showInForm" label="表单显示" valuePropName="checked"><Switch /></Form.Item>
+          </div>
           <Form.Item name="sort" label="排序" initialValue={0}><Input type="number" /></Form.Item>
         </Form>
       </Modal>

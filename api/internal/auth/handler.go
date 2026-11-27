@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -56,7 +57,16 @@ func (h *Handler) Login(c *gin.Context) {
 	_ = h.db.Preload("Roles").First(&user, user.ID).Error
 
 	h.log(c, req.Username, true, "登录成功")
-	response.OK(c, gin.H{"token": token, "user": user})
+	perms := []string{}
+	seen := map[string]bool{}
+	for _, role := range user.Roles {
+		var list []string
+		_ = json.Unmarshal([]byte(role.Permissions), &list)
+		for _, p := range list {
+			if !seen[p] { seen[p] = true; perms = append(perms, p) }
+		}
+	}
+	response.OK(c, gin.H{"token": token, "user": user, "permissions": perms, "is_admin": seen["*"]})
 }
 
 func (h *Handler) Profile(c *gin.Context) {
@@ -66,7 +76,17 @@ func (h *Handler) Profile(c *gin.Context) {
 		response.Unauthorized(c, "用户不存在")
 		return
 	}
-	response.OK(c, user)
+	// 汇总权限点，供前端做菜单/按钮级控制
+	perms := []string{}
+	seen := map[string]bool{}
+	for _, role := range user.Roles {
+		var list []string
+		_ = json.Unmarshal([]byte(role.Permissions), &list)
+		for _, p := range list {
+			if !seen[p] { seen[p] = true; perms = append(perms, p) }
+		}
+	}
+	response.OK(c, gin.H{"user": user, "permissions": perms, "is_admin": seen["*"]})
 }
 
 func (h *Handler) log(c *gin.Context, username string, success bool, reason string) {

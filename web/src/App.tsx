@@ -10,6 +10,8 @@ import Entities from './pages/Entities'
 import EntityDesigner from './pages/EntityDesigner'
 import DataList from './pages/DataList'
 import SystemSettings from './pages/SystemSettings'
+import Users from './pages/Users'
+import Roles from './pages/Roles'
 
 function App() {
   const [status, setStatus] = useState<{ completed: boolean } | null>(null)
@@ -44,6 +46,8 @@ function App() {
         <Route path="entities" element={<Entities />} />
         <Route path="entities/:id" element={<EntityDesigner />} />
         <Route path="data/:code" element={<DataList />} />
+        <Route path="users" element={<Users />} />
+        <Route path="roles" element={<Roles />} />
         <Route path="system" element={<SystemSettings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
