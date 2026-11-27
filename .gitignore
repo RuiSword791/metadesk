@@ -26,3 +26,6 @@ deploy/.env
 
 # Go
 coverage.out
+
+# 单文件编译用的前端临时产物（构建时从 web/dist 复制）
+api/cmd/server/webroot/
