@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MetaDesk · 架构设计方案</title>
+<style>
+  :root{
+    --bg:#f6f8fc; --surface:#ffffff; --ink:#1a2233; --ink2:#55607a; --line:#e4e9f2;
+    --brand:#4f46e5; --brand2:#7c3aed; --cyan:#0891b2; --green:#059669;
+    --amber:#d97706; --pink:#db2777; --shadow:0 6px 24px rgba(30,41,80,.07);
+    --radius:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.7;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+
+  /* layout */
+  .wrap{max-width:1280px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:220px 1fr;gap:36px}
+  nav{position:sticky;top:0;height:100vh;padding-top:40px;overflow-y:auto}
+  nav .navtitle{font-size:13px;color:var(--ink2);letter-spacing:2px;margin-bottom:14px;font-weight:700}
+  nav a{display:block;font-size:13.5px;color:var(--ink2);padding:7px 12px;border-radius:8px;margin:2px 0;transition:.2s}
+  nav a:hover{background:#eef0ff;color:var(--brand)}
+  main{padding:40px 0 100px;min-width:0}
+
+  /* hero */
+  .hero{background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 55%,#9333ea 100%);color:#fff;
+    border-radius:24px;padding:54px 48px;position:relative;overflow:hidden;margin-bottom:44px}
+  .hero::after{content:"";position:absolute;right:-90px;top:-90px;width:340px;height:340px;
+    background:radial-gradient(circle,rgba(255,255,255,.22),transparent 68%);border-radius:50%}
+  .hero::before{content:"";position:absolute;left:40%;bottom:-140px;width:300px;height:300px;
+    background:radial-gradient(circle,rgba(255,255,255,.12),transparent 68%);border-radius:50%}
+  .hero .tag{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);
+    padding:5px 14px;border-radius:20px;font-size:12px;letter-spacing:1px;margin-bottom:20px}
+  .hero h1{font-size:46px;line-height:1.2;margin-bottom:14px;font-weight:800;letter-spacing:-1px}
+  .hero h1 span{opacity:.85;font-weight:400;font-size:30px}
+  .hero p{font-size:16px;opacity:.92;max-width:640px;margin-bottom:26px}
+  .hero .meta{display:flex;gap:12px;flex-wrap:wrap}
+  .hero .meta span{background:rgba(255,255,255,.14);padding:7px 15px;border-radius:10px;font-size:13px}
+
+  section{margin-bottom:52px;scroll-margin-top:24px}
+  .sec-head{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+  .sec-head .no{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand2));
+    color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0}
+  .sec-head h2{font-size:25px;font-weight:800;letter-spacing:-.5px}
+  .sec-head .en{font-size:12px;color:var(--ink2);letter-spacing:1px;text-transform:uppercase;margin-left:auto}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:26px;box-shadow:var(--shadow)}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:980px){.wrap{grid-template-columns:1fr}nav{display:none}.g2,.g3,.g4{grid-template-columns:1fr}.hero h1{font-size:34px}}
+
+  .lead{font-size:15px;color:var(--ink2);margin-bottom:22px}
+  .pill{display:inline-block;padding:4px 12px;border-radius:8px;font-size:12px;font-weight:700}
+  .p-brand{background:#eef0ff;color:var(--brand)} .p-green{background:#e7f7ef;color:var(--green)}
+  .p-amber{background:#fdf3e3;color:var(--amber)} .p-cyan{background:#e3f5f9;color:var(--cyan)}
+  .p-pink{background:#fdeaf2;color:var(--pink)}
+
+  table{width:100%;border-collapse:collapse;font-size:14px;background:var(--surface);
+    border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+  th,td{padding:12px 15px;text-align:left;border-bottom:1px solid var(--line)}
+  th{background:#f0f3fb;font-weight:700;color:var(--ink);font-size:13px}
+  tr:last-child td{border-bottom:none}
+  td{color:var(--ink2)}
+  td strong{color:var(--ink)}
+
+  .feature{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;
+    box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .feature .ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;
+    font-size:20px;margin-bottom:14px}
+  .feature h3{font-size:16px;margin-bottom:6px}
+  .feature p{font-size:13px;color:var(--ink2)}
+  .feature .layer{position:absolute;top:16px;right:16px;font-size:10px;font-weight:700;
+    padding:3px 8px;border-radius:6px;letter-spacing:.5px}
+
+  /* architecture diagram */
+  .arch{background:linear-gradient(180deg,#fbfcff,#f4f6fd);border:1px solid var(--line);
+    border-radius:var(--radius);padding:26px;box-shadow:var(--shadow)}
+  .arch-layer{border:1.5px dashed var(--line);border-radius:12px;padding:16px;margin-bottom:12px;position:relative}
+  .arch-layer .lbl{position:absolute;top:-11px;left:16px;background:var(--surface);padding:0 10px;
+    font-size:12px;font-weight:800;color:var(--brand)}
+  .arch-row{display:flex;gap:10px;flex-wrap:wrap}
+  .box{flex:1;min-width:110px;background:#fff;border:1px solid var(--line);border-radius:9px;
+    padding:12px;text-align:center;font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(30,41,80,.04)}
+  .box small{display:block;font-size:10.5px;color:var(--ink2);font-weight:400;margin-top:3px}
+  .box.b1{border-top:3px solid var(--brand)} .box.b2{border-top:3px solid var(--cyan)}
+  .box.b3{border-top:3px solid var(--green)} .box.b4{border-top:3px solid var(--amber)}
+  .arrow{text-align:center;color:#aab3c9;font-size:18px;line-height:1;margin:-4px 0 8px}
+
+  /* meta model */
+  .meta-tree{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;
+    background:#1e2440;color:#d7def5;border-radius:14px;padding:26px;overflow-x:auto;line-height:2}
+  .meta-tree .k{color:#8b9cff;font-weight:700}
+  .meta-tree .c{color:#34d399}
+  .meta-tree .d{color:#9aa6d0}
+
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+  .flow .step{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;
+    font-size:13px;font-weight:600;text-align:center;box-shadow:var(--shadow)}
+  .flow .step small{display:block;color:var(--ink2);font-weight:400;font-size:11px;margin-top:2px}
+  .flow .fa{color:var(--brand);font-weight:800;font-size:18px}
+
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#eef1f9;color:#b4267a;
+    padding:2px 6px;border-radius:5px;font-size:12.5px}
+  pre{background:#1e2440;color:#d7def5;border-radius:12px;padding:20px;overflow-x:auto;
+    font-size:12.5px;line-height:1.65;margin-top:14px}
+  pre code{background:none;color:inherit;padding:0}
+
+  .timeline{position:relative;padding-left:34px}
+  .timeline::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;width:2px;
+    background:linear-gradient(var(--brand),var(--brand2))}
+  .phase{position:relative;margin-bottom:18px;background:var(--surface);border:1px solid var(--line);
+    border-radius:12px;padding:16px 20px;box-shadow:var(--shadow)}
+  .phase::before{content:"";position:absolute;left:-28px;top:22px;width:12px;height:12px;
+    border-radius:50%;background:var(--brand);border:3px solid #fff;box-shadow:0 0 0 2px var(--brand)}
+  .phase .ph{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .phase .ph b{font-size:15px}
+  .phase p{font-size:13px;color:var(--ink2)}
+
+  .note{background:linear-gradient(135deg,#eef0ff,#f6efff);border:1px solid #dcdffb;
+    border-radius:12px;padding:18px 22px;font-size:14px;color:var(--ink)}
+  .note b{color:var(--brand2)}
+  .foot{text-align:center;color:var(--ink2);font-size:13px;padding:30px 0;border-top:1px solid var(--line)}
+  ul.clean{list-style:none} ul.clean li{padding:7px 0 7px 26px;position:relative;font-size:14px;color:var(--ink2)}
+  ul.clean li::before{content:"▸";position:absolute;left:4px;color:var(--brand);font-weight:800}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="navtitle">目录 / CONTENTS</div>
+    <a href="#s1">1 · 项目概述</a>
+    <a href="#sx">2 · 开箱体验（Halo/Wiki.js）</a>
+    <a href="#s2">3 · 融合架构</a>
+    <a href="#s3">3 · 整体架构</a>
+    <a href="#s4">4 · 元数据模型</a>
+    <a href="#s5">5 · 动态数据引擎</a>
+    <a href="#s6">6 · 核心模块</a>
+    <a href="#s7">7 · 前后端架构</a>
+    <a href="#s8">8 · 数据库 &amp; API</a>
+    <a href="#s9">9 · 部署与安全</a>
+    <a href="#s10">10 · 路线图</a>
+    <a href="#s11">11 · 决策与快速开始</a>
+  </nav>
+
+  <main>
+    <div class="hero">
+      <span class="tag">架构设计方案 · v0.1</span>
+      <h1>MetaDesk <span>元枢</span></h1>
+      <p>像 Halo / Wiki.js 一样「下载即用、浏览器向导式配置」的通用管理平台 —— 部署后浏览器里配置几步即可上线，再定义实体、字段、关系、视图、动作，自动生成数据表、API 与管理界面，不用写一行代码就能管理任何平台和体系。</p>
+      <div class="meta">
+        <span>体验：开箱向导 · 上来先配置</span>
+        <span>架构：融合式 · 元数据驱动为主</span>
+        <span>技术栈：React + Go</span>
+        <span>数据库：PostgreSQL / SQLite</span>
+        <span>协议：MIT</span>
+      </div>
+    </div>
+
+    <!-- 1 -->
+    <section id="s1">
+      <div class="sec-head"><div class="no">1</div><h2>项目概述</h2><span class="en">Overview</span></div>
+      <p class="lead">解决"每个业务都要重复造轮子"的痛点：把业务抽象为元数据，由平台统一承载权限、配置、日志、文件等基础设施。</p>
+      <table>
+        <tr><th>痛点</th><th>传统做法</th><th>MetaDesk 做法</th></tr>
+        <tr><td><strong>重复 CRUD</strong></td><td>每业务手写一套</td><td>定义实体与字段，自动生成</td></tr>
+        <tr><td><strong>页面千篇一律</strong></td><td>前端逐个页面手写</td><td>元数据驱动统一渲染</td></tr>
+        <tr><td><strong>基础设施重复建设</strong></td><td>每项目重新集成</td><td>权限/日志/文件开箱即用</td></tr>
+        <tr><td><strong>改功能要改源码</strong></td><td>改代码重新编译</td><td>后台可视化配置 + 插件</td></tr>
+        <tr><td><strong>难适配任何体系</strong></td><td>系统被写死</td><td>一切皆元数据，自由度极高</td></tr>
+      </table>
+      <div class="grid g4" style="margin-top:16px">
+        <div class="feature"><div class="ic" style="background:#eef0ff;color:var(--brand)">◇</div><h3>元数据驱动</h3><p>改配置即改系统</p></div>
+        <div class="feature"><div class="ic" style="background:#e3f5f9;color:var(--cyan)">⚙</div><h3>自动生成</h3><p>表 / API / 界面</p></div>
+        <div class="feature"><div class="ic" style="background:#e7f7ef;color:var(--green)">✓</div><h3>完整权限</h3><p>RBAC + 数据 + 字段</p></div>
+        <div class="feature"><div class="ic" style="background:#fdf3e3;color:var(--amber)">⊕</div><h3>插件扩展</h3><p>突破配置边界</p></div>
+      </div>
+    </section>
+
+    <!-- 开箱体验 -->
+    <section id="sx">
+      <div class="sec-head"><div class="no" style="background:linear-gradient(135deg,#0891b2,#4f46e5)">★</div><h2>开箱体验：上来先配置</h2><span class="en">First-Run Experience</span></div>
+      <div class="note" style="margin-bottom:20px"><b>核心定位：</b>像 Halo / Wiki.js 一样——<b>下载、运行、浏览器里配置几步，就能用起来</b>。这是本项目区别于"开发框架"的关键体验目标。安装向导完成"能跑起来"，元数据设计器完成"能管任何体系"，配置中心完成"随时能改"。</div>
+
+      <h3 style="font-size:16px;margin:20px 0 12px">对标产品体验拆解</h3>
+      <table>
+        <tr><th>体验环节</th><th>Halo</th><th>Wiki.js</th><th>MetaDesk</th></tr>
+        <tr><td><strong>安装</strong></td><td>脚本 / Docker</td><td>Docker Compose</td><td>Compose / 单机脚本</td></tr>
+        <tr><td><strong>首次启动</strong></td><td>初始化页</td><td>向导 5 步</td><td><span class="pill p-cyan">向导 5 步</span></td></tr>
+        <tr><td><strong>先配置什么</strong></td><td>站点 + 管理员</td><td>站点/库/存储/认证</td><td>站点/管理员/存储/认证/邮件</td></tr>
+        <tr><td><strong>核心差异</strong></td><td>文章/页面固定模型</td><td>知识库页面固定模型</td><td><span class="pill p-brand">先定义模型，管任意体系</span></td></tr>
+      </table>
+
+      <h3 style="font-size:16px;margin:24px 0 12px">首次启动向导（5 步）</h3>
+      <div class="flow" style="justify-content:flex-start;gap:10px">
+        <div class="step" style="border-top:3px solid var(--cyan)">① 环境自检<small>DB连通/目录权限</small></div><span class="fa">→</span>
+        <div class="step" style="border-top:3px solid var(--cyan)">② 站点配置<small>名称/Logo/语言</small></div><span class="fa">→</span>
+        <div class="step" style="border-top:3px solid var(--cyan)">③ 管理员账号<small>密码强度校验</small></div><span class="fa">→</span>
+        <div class="step" style="border-top:3px solid var(--cyan)">④ 核心能力<small>存储/认证/邮件</small></div><span class="fa">→</span>
+        <div class="step" style="border-top:3px solid var(--green)">⑤ 完成<small>进入控制台</small></div>
+      </div>
+      <div class="grid g2" style="margin-top:18px">
+        <div class="card">
+          <h3 style="font-size:15px;margin-bottom:10px">向导状态机</h3>
+          <ul class="clean">
+            <li>状态持久化到 <code>sys_install_state</code></li>
+            <li>未初始化时全部重定向到 <code>/setup</code></li>
+            <li>支持断点续配，刷新自动回到上次步骤</li>
+            <li>完成后上锁，重配走后台系统设置</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="font-size:15px;margin-bottom:10px">控制台 + 新手引导</h3>
+          <ul class="clean">
+            <li>概览：实体数 / 记录数 / 用户数 / 操作趋势</li>
+            <li>引导清单：建实体→加字段→发布→配权限</li>
+            <li>快捷入口：新建实体 / 导入 / 主题 / 插件</li>
+            <li>动态：最近操作日志与系统通知</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note" style="margin-top:16px"><b>零命令行配置：</b>部署者无需编辑 <code>.env</code> 即可完成基础配置，环境变量仅作高级覆盖；向导每步事务保证原子性，失败不留半成品数据。</div>
+    </section>
+
+    <!-- 2 -->
+    <section id="s2">
+      <div class="sec-head"><div class="no">3</div><h2>融合架构</h2><span class="en">Architecture Philosophy</span></div>
+      <p class="lead">以元数据驱动为心脏，融合低代码、插件化与通用后台底座，四种思想各司其职。</p>
+      <div class="grid g2">
+        <div class="feature"><span class="layer p-brand">核心</span><div class="ic" style="background:#eef0ff;color:var(--brand)">◈</div><h3>元数据驱动引擎</h3><p>系统的心脏。实体/字段/关系/视图/动作模型 + 运行时动态生成 API 与界面，决定"能管理任何体系"。</p></div>
+        <div class="feature"><span class="layer p-cyan">交互</span><div class="ic" style="background:#e3f5f9;color:var(--cyan)">▤</div><h3>低代码配置平台</h3><p>交互层。表单设计、列表设计、页面编排等可视化设计器，决定"配置自由度"。</p></div>
+        <div class="feature"><span class="layer p-amber">扩展</span><div class="ic" style="background:#fdf3e3;color:var(--amber)">⊞</div><h3>插件化模块</h3><p>扩展层。前端扩展点 + 后端钩子 + 插件清单，决定"生态可扩展"。</p></div>
+        <div class="feature"><span class="layer p-green">底座</span><div class="ic" style="background:#e7f7ef;color:var(--green)">▦</div><h3>通用后台框架</h3><p>底座层。权限、组织、日志、文件、配置等基础设施内置，决定"开箱即用"。</p></div>
+      </div>
+      <div class="note" style="margin-top:16px"><b>融合逻辑：</b>底座提供能力 → 元数据描述业务 → 低代码提供配置手段 → 插件突破边界。简单场景零配置可用，复杂场景逐层开放高级能力。</div>
+    </section>
+
+    <!-- 3 -->
+    <section id="s3">
+      <div class="sec-head"><div class="no">4</div><h2>整体架构</h2><span class="en">System Architecture</span></div>
+      <div class="arch">
+        <div class="arch-layer"><span class="lbl">客户端层</span>
+          <div class="arch-row"><div class="box b1">Web 管理后台<small>React 18 + TS</small></div><div class="box b1">移动端（可选）</div><div class="box b1">开放 API 消费者</div></div>
+        </div>
+        <div class="arrow">↓ HTTPS / REST</div>
+        <div class="arch-layer"><span class="lbl">接入层</span>
+          <div class="arch-row"><div class="box b2">Nginx<small>静态资源 + 反向代理</small></div><div class="box b2">网关<small>鉴权 / 限流 / 日志</small></div></div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="arch-layer"><span class="lbl">应用服务层 (Go)</span>
+          <div class="arch-row">
+            <div class="box b3">元数据引擎</div><div class="box b3">动态数据</div><div class="box b3">权限中心</div><div class="box b3">配置中心</div>
+          </div>
+          <div class="arch-row" style="margin-top:10px">
+            <div class="box b3">查询引擎</div><div class="box b3">审计中心</div><div class="box b3">文件服务</div><div class="box b3">插件运行时</div>
+          </div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="arch-layer"><span class="lbl">数据 &amp; 扩展层</span>
+          <div class="arch-row"><div class="box b4">PostgreSQL<small>JSONB + GIN 索引</small></div><div class="box b4">Redis<small>缓存 / 配置广播</small></div><div class="box b4">对象存储<small>本地 / S3 / OSS</small></div><div class="box b4">插件层<small>前端 bundle / 后端钩子</small></div></div>
+        </div>
+      </div>
+      <h3 style="font-size:17px;margin:26px 0 12px">技术栈选型</h3>
+      <table>
+        <tr><th>层次</th><th>技术</th><th>关键理由</th></tr>
+        <tr><td>前端</td><td><strong>React 18 + TS + Vite + Ant Design</strong></td><td>企业级组件齐全，契合元数据渲染</td></tr>
+        <tr><td>前端状态</td><td>TanStack Query + Zustand</td><td>服务端状态缓存 + 轻量客户端状态</td></tr>
+        <tr><td>后端</td><td><strong>Go 1.22 + Gin + GORM</strong></td><td>高性能、单文件部署、JSONB 支持</td></tr>
+        <tr><td>权限/配置/日志</td><td>Casbin + Viper + Zap</td><td>成熟稳定的基础设施库</td></tr>
+        <tr><td>数据库</td><td><strong>PostgreSQL 15</strong>（主）/ SQLite（轻量）</td><td>JSONB 是元数据引擎的关键</td></tr>
+        <tr><td>缓存</td><td>Redis（可降级内存）</td><td>缓存、广播、限流</td></tr>
+        <tr><td>部署</td><td>Docker + Docker Compose</td><td>一键部署、依赖隔离</td></tr>
+      </table>
+    </section>
+
+    <!-- 4 -->
+    <section id="s4">
+      <div class="sec-head"><div class="no">5</div><h2>元数据模型（核心）</h2><span class="en">Metadata Model</span></div>
+      <p class="lead">整个系统的灵魂。"管理任何体系"的能力全部源于这套五层元模型。</p>
+      <div class="meta-tree">
+<span class="k">体系</span> Platform
+ └── <span class="k">应用 / 模块</span> App
+      └── <span class="c">实体</span> Entity  <span class="d">← 业务对象（客户/订单/设备）</span>
+      │     ├── <span class="c">字段</span> Field × N    <span class="d">类型 / 校验 / 显示规则</span>
+      │     ├── <span class="c">关系</span> Relation × N <span class="d">1:1 / 1:N / N:M</span>
+      │     ├── <span class="c">视图</span> View × N     <span class="d">列表 / 表单 / 详情</span>
+      │     └── <span class="c">动作</span> Action × N   <span class="d">CRUD / API / 脚本 / 工作流</span>
+      └── <span class="c">页面</span> Page
+            └── <span class="c">组件树</span> Component <span class="d">低代码编排</span>
+      </div>
+      <div class="grid g3" style="margin-top:20px">
+        <div class="card"><h3 style="font-size:15px;margin-bottom:8px">字段类型系统</h3><p style="font-size:13px;color:var(--ink2)">基础：string / number / boolean<br>时间：date / datetime<br>选择：enum / dict / multiselect<br>关联：reference / references<br>媒体：file / image<br>复杂：json / richtext / formula</p></div>
+        <div class="card"><h3 style="font-size:15px;margin-bottom:8px">视图配置</h3><p style="font-size:13px;color:var(--ink2)">列表：列、筛选、排序、批量操作<br>表单：分组、布局、联动、校验<br>详情：字段展示、关联 Tab</p></div>
+        <div class="card"><h3 style="font-size:15px;margin-bottom:8px">版本与发布</h3><p style="font-size:13px;color:var(--ink2)">修改先进草稿 → 点击发布生效<br>每次发布生成版本号<br>支持回滚到历史版本<br>变更经事件总线通知各节点</p></div>
+      </div>
+      <div class="note" style="margin-top:16px"><b>渲染链路：</b>字段定义 → 统一 JSON Schema → Ant Design 表单/表格组件 → 前后端双重校验 → 动态数据 API。前端与后端共享同一份 Schema，规则完全一致。</div>
+    </section>
+
+    <!-- 5 -->
+    <section id="s5">
+      <div class="sec-head"><div class="no">6</div><h2>动态数据引擎</h2><span class="en">Dynamic Data Engine</span></div>
+      <p class="lead">把元数据"翻译"为可执行的数据库操作。核心决策是存储方案。</p>
+      <h3 style="font-size:16px;margin-bottom:10px">存储方案对比</h3>
+      <table>
+        <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+        <tr><td>动态建表</td><td>查询性能最好</td><td>DDL 频繁、迁移复杂</td><td>不采用</td></tr>
+        <tr><td>EAV 三元组</td><td>极度灵活</td><td>性能差、索引难</td><td>不采用</td></tr>
+        <tr><td><strong>JSONB 统一表</strong></td><td>免 DDL、GIN 索引强、跨库兼容</td><td>需精心设计索引</td><td><span class="pill p-green">采用</span></td></tr>
+      </table>
+      <pre><code>-- 统一数据表 + 表达式索引
+CREATE TABLE md_data (
+  id          BIGSERIAL PRIMARY KEY,
+  entity_code VARCHAR(64) NOT NULL,
+  payload     JSONB NOT NULL DEFAULT '{}',
+  created_at  TIMESTAMPTZ DEFAULT now(),
+  updated_at  TIMESTAMPTZ DEFAULT now(),
+  created_by  BIGINT, deleted_at TIMESTAMPTZ
+);
+CREATE INDEX idx_md_data_payload ON md_data USING GIN(payload jsonb_path_ops);
+-- 高频字段自动建表达式索引
+CREATE INDEX idx_md_data_customer_status
+  ON md_data((payload-&gt;&gt;'status')) WHERE entity_code = 'customer';</code></pre>
+      <h3 style="font-size:16px;margin:22px 0 12px">查询引擎处理流程</h3>
+      <div class="flow">
+        <div class="step">查询对象 QO<small>filter / sort / page</small></div><span class="fa">→</span>
+        <div class="step">权限过滤<small>注入行级条件</small></div><span class="fa">→</span>
+        <div class="step">字段映射<small>code → JSONB 路径</small></div><span class="fa">→</span>
+        <div class="step">SQL 生成<small>参数化防注入</small></div><span class="fa">→</span>
+        <div class="step">执行 + 脱敏<small>字段权限裁剪</small></div>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section id="s6">
+      <div class="sec-head"><div class="no">7</div><h2>核心模块</h2><span class="en">Core Modules</span></div>
+      <div class="grid g2">
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">🔐 权限与组织 <span class="pill p-brand">P0</span></h3>
+          <ul class="clean">
+            <li>用户 / 角色 / 部门（树形）/ 岗位</li>
+            <li>RBAC：菜单、按钮、实体权限</li>
+            <li>数据行权限：全部/部门及下级/本部门/本人/自定义</li>
+            <li>字段权限：可见 / 只读 / 脱敏 / 隐藏</li>
+            <li>Casbin 策略 + 自动注入查询条件</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">⚙ 动态配置 <span class="pill p-cyan">P1</span></h3>
+          <ul class="clean">
+            <li>系统配置、字典、菜单、主题、i18n</li>
+            <li>后台可视化修改，即时生效</li>
+            <li>配置版本 + 事件广播刷新缓存</li>
+            <li>优先级：命令行 &gt; 环境变量 &gt; 数据库 &gt; 文件 &gt; 默认</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">📊 运维与审计 <span class="pill p-green">P1</span></h3>
+          <ul class="clean">
+            <li>登录日志 / 操作日志（含前后值 diff）/ 访问日志</li>
+            <li>文件服务：本地 / S3 / MinIO / OSS 可插拔</li>
+            <li>通知中心：站内信 / 邮件 / Webhook</li>
+            <li>健康检查 / Prometheus 指标 / 结构化日志</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">🧩 插件系统 <span class="pill p-amber">P2</span></h3>
+          <ul class="clean">
+            <li>manifest 清单声明依赖、权限、扩展点</li>
+            <li>后端：编译期注册 + 钩子（演进 WASM 沙箱）</li>
+            <li>前端：扩展点 + 动态 bundle 热插拔</li>
+            <li>生命周期：上传→校验→安装→启用→升级→卸载</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section id="s7">
+      <div class="sec-head"><div class="no">8</div><h2>前后端架构</h2><span class="en">Frontend &amp; Backend</span></div>
+      <div class="grid g2">
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">前端：Schema 渲染引擎</h3>
+          <p style="font-size:13px;color:var(--ink2);margin-bottom:10px">不是为每个实体写页面，而是一套引擎渲染所有实体页面。新增业务实体 = 后台配置几张表，前端零改动。</p>
+          <div class="flow" style="justify-content:flex-start">
+            <div class="step">/entity/:code</div><span class="fa">→</span>
+            <div class="step">拉取元数据</div><span class="fa">→</span>
+            <div class="step">FormRenderer<small>TableRenderer</small></div>
+          </div>
+          <p style="font-size:12px;color:var(--ink2);margin-top:12px">路由守卫 + 按钮权限组件 + 字段权限渲染 + 主题切换 + i18n</p>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">后端：分层 + 动态路由</h3>
+          <p style="font-size:13px;color:var(--ink2);margin-bottom:10px">handler → service → repository → model，横切关注点用中间件。启动时加载已发布实体，动态注册通用路由。</p>
+          <pre style="font-size:12px"><code>GET    /api/data/:entity        查询列表
+POST   /api/data/:entity        创建
+GET    /api/data/:entity/:id    详情
+PUT    /api/data/:entity/:id    更新
+DELETE /api/data/:entity/:id    删除</code></pre>
+          <p style="font-size:12px;color:var(--ink2);margin-top:10px">元数据发布热更新路由表，无需重启；事务保证数据 + 日志一致。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section id="s8">
+      <div class="sec-head"><div class="no">9</div><h2>数据库 &amp; API</h2><span class="en">Database &amp; API</span></div>
+      <div class="grid g2">
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">核心数据表（约 26 张）</h3>
+          <div class="grid g2" style="gap:8px">
+            <div><span class="pill p-brand">组织权限</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">sys_user / role / dept / position / permission 及关联表</p></div>
+            <div><span class="pill p-pink">元数据</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">md_app / entity / field / relation / view / action / version</p></div>
+            <div><span class="pill p-cyan">数据</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">md_data（统一业务数据表）</p></div>
+            <div><span class="pill p-green">配置</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">sys_config / dict / menu / theme / i18n</p></div>
+            <div><span class="pill p-amber">审计</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">sys_login_log / operation_log / access_log</p></div>
+            <div><span class="pill p-brand">运维扩展</span><p style="font-size:12px;color:var(--ink2);margin-top:6px">sys_file / notification / plugin</p></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">API 设计规范</h3>
+          <ul class="clean">
+            <li>RESTful 风格，统一响应结构</li>
+            <li><code>{ code, message, data, traceId, timestamp }</code></li>
+            <li>认证：access + refresh token</li>
+            <li>元数据 API：实体/字段/发布/回滚</li>
+            <li>动态数据 API：CRUD / 批量 / 导入导出</li>
+            <li>Swagger / OpenAPI 自动生成文档</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9 -->
+    <section id="s9">
+      <div class="sec-head"><div class="no">10</div><h2>部署与安全</h2><span class="en">Deploy &amp; Security</span></div>
+      <div class="grid g2">
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">部署形态</h3>
+          <ul class="clean">
+            <li><strong>Docker Compose（推荐）</strong>：api + web + postgres + redis 一键起</li>
+            <li>单机二进制 + 脚本：无 Docker 环境，仅 PG/SQLite</li>
+            <li>前后端分离：已有 nginx / CDN</li>
+            <li>Kubernetes（预留）：规模化 / 高可用</li>
+          </ul>
+          <h3 style="font-size:16px;margin:18px 0 10px">首次启动</h3>
+          <pre style="font-size:12px"><code>cp .env.example .env   # 修改 JWT 密钥
+docker compose up -d
+# 访问 IP → 初始化向导 → 创建管理员</code></pre>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px;margin-bottom:12px">安全措施</h3>
+          <ul class="clean">
+            <li>JWT 签名 + 短效 access + refresh + 黑名单</li>
+            <li>bcrypt 密码哈希</li>
+            <li>全参数化查询 + 字段白名单（防注入）</li>
+            <li>XSS 转义 / CSP / CSRF Token</li>
+            <li>RBAC + 行权限 + 字段权限三层校验</li>
+            <li>敏感字段脱敏、日志脱敏、HTTPS 强制</li>
+            <li>登录限流、文件白名单、插件最小权限</li>
+          </ul>
+          <div class="note" style="margin-top:12px;font-size:12.5px"><b>默认安全：</b>默认启用鉴权，禁止匿名访问管理接口；JWT 密钥必须部署者修改。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section id="s10">
+      <div class="sec-head"><div class="no">11</div><h2>开发路线图</h2><span class="en">Roadmap</span></div>
+      <div class="timeline">
+        <div class="phase"><div class="ph"><span class="pill p-brand">Phase 0</span><b>基础框架</b></div><p>前后端骨架、认证、统一响应、日志、Docker Compose</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-brand">Phase 1</span><b>元数据引擎 MVP</b></div><p>实体/字段元数据、发布、JSONB 数据表、通用 CRUD API</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-brand">Phase 2</span><b>Schema 渲染</b></div><p>列表/表单/详情渲染引擎、元数据设计器</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-brand">Phase 3</span><b>权限与组织</b></div><p>用户/角色/部门、RBAC、菜单与按钮权限 —— 第一版到此（可运行 MVP）</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-cyan">Phase 4-5</span><b>细粒度权限 + 动态配置</b></div><p>数据行权限注入、字段脱敏；系统配置、字典、主题、即时生效</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-green">Phase 6</span><b>运维审计</b></div><p>日志、文件服务、通知、监控</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-amber">Phase 7-8</span><b>插件系统 + 生态</b></div><p>扩展点、钩子、插件生命周期；示例、文档、站点</p></div>
+        <div class="phase"><div class="ph"><span class="pill p-pink">未来</span><b>增强</b></div><p>WASM 插件、工作流、Elasticsearch、K8s、插件市场</p></div>
+      </div>
+    </section>
+
+    <!-- 11 -->
+    <section id="s11">
+      <div class="sec-head"><div class="no">12</div><h2>关键决策与快速开始</h2><span class="en">Decisions &amp; Quick Start</span></div>
+      <table>
+        <tr><th>决策点</th><th>选择</th><th>理由</th></tr>
+        <tr><td>架构路线</td><td><strong>融合式，元数据驱动为主</strong></td><td>兼顾自由度与开箱即用</td></tr>
+        <tr><td>数据存储</td><td>JSONB 统一表</td><td>灵活、免 DDL、易扩展</td></tr>
+        <tr><td>主数据库</td><td>PostgreSQL + SQLite 降级</td><td>JSONB 能力强 + 零依赖部署</td></tr>
+        <tr><td>后端插件</td><td>编译期注册起步，演进 WASM</td><td>稳定、低复杂度</td></tr>
+        <tr><td>前端渲染</td><td>Schema 驱动</td><td>新增实体零前端改动</td></tr>
+        <tr><td>范围控制</td><td>先做 MVP（Phase 0-3）</td><td>快速验证、持续迭代</td></tr>
+      </table>
+      <h3 style="font-size:17px;margin:26px 0 12px">验收标准</h3>
+      <div class="note">在后台<strong>新建一个"设备"实体并添加字段 → 发布</strong>后，无需写任何代码即可获得：<b>增删改查能力 + 列表页/表单页/详情页 + 可配置权限</b>。这是"管理任何体系、自由度高"的核心验收点。</div>
+      <pre style="margin-top:16px"><code>git clone https://github.com/&lt;your-org&gt;/metadesk.git
+cp deploy/.env.example deploy/.env   # 修改密钥
+docker compose -f deploy/docker-compose.yml up -d
+# 浏览器访问服务器 IP → 创建管理员 → 开始定义实体</code></pre>
+    </section>
+
+    <div class="foot">MetaDesk 架构设计方案 v0.1 · MIT 协议 · 等待评审确认后进入 Phase 0 开发</div>
+  </main>
+</div>
+</body>
+</html>
