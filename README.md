@@ -12,13 +12,16 @@
 
 - 下载即用：Docker Compose 起服务，浏览器里完成初始化向导（站点、管理员、存储、认证、邮件）。
 - 定义实体就能用：比如建一个"设备管理"，加几个字段，发布，立刻有了列表页、表单页和一套 REST API。
-- 改字段不用改代码：字段类型、必填、枚举值都在后台配。
-- 权限：用户、角色、部门，菜单和按钮权限。
+- 改字段不用改代码：字段类型、必填、枚举值、长度、正则、唯一性、数字范围都在后台配，保存时自动校验。
+- 列表和表单可配：每个字段能设置是否显示在列表、是否出现在表单、是否只读、占位提示和帮助文字。
+- 数据查询：精确/模糊/范围/in 过滤、全文搜索、排序、分页。
+- 批量操作：勾选批量删除、CSV 导出、JSON/CSV 导入。
+- 权限：用户、角色、部门的增删改查，角色分配，权限点控制菜单和接口。
 - 配置存在数据库里：站点信息、字典、系统参数后台可改。
 - 审计：操作日志、登录日志都有记录。
 - 默认 SQLite，零依赖；需要 PostgreSQL 也可以切。
 
-现在还是早期版本（v0.1），有些能力在方案里但没实现，后面会写清楚。
+当前版本 v0.2。还有些能力在方案里没实现，后面会写清楚。
 
 ## 快速开始
 
@@ -93,11 +96,21 @@ GET    /api/meta/entities/:id     实体详情（含字段）
 POST   /api/meta/entities/:id/fields     加字段
 POST   /api/meta/entities/:id/publish    发布
 
-GET    /api/data/:entity          查数据（?page=1&size=20&filter.status=active）
+GET    /api/data/:entity          查数据（?q=关键词&filter.status=active&filter.price_gte=10&sort=price&order=desc）
 POST   /api/data/:entity          新增
 GET    /api/data/:entity/:id      详情
 PUT    /api/data/:entity/:id      更新
 DELETE /api/data/:entity/:id      删除
+DELETE /api/data/:entity/batch    批量删除 {"ids":[1,2]}
+GET    /api/data/:entity/export   导出 CSV
+POST   /api/data/:entity/import   导入 {"rows":[...]}
+
+GET    /api/admin/users           用户列表（需 admin:* 权限）
+POST   /api/admin/users           新建用户
+PUT    /api/admin/users/:id       编辑用户/改密码/分配角色
+GET    /api/admin/roles           角色列表
+POST   /api/admin/roles           新建角色（permissions 权限点数组）
+GET    /api/admin/departments     部门列表
 
 GET    /api/system/dashboard      控制台统计
 GET    /api/system/configs        系统配置
@@ -118,17 +131,19 @@ Swagger 文档还没接，接口短期内可能会有小调整。
 
 已经能用的：
 
-- 初始化向导、登录、JWT
+- 初始化向导、登录、JWT、角色权限
 - 实体 / 字段的增删改、发布、版本回滚
-- 动态数据的 CRUD 和基础校验
-- 控制台、元数据设计器、数据管理页面
+- 字段校验：必填、枚举、数字范围、长度、正则、邮箱、URL、日期、唯一性
+- 动态数据 CRUD、过滤查询、排序分页、批量删除、导入导出
+- 控制台、元数据设计器、数据管理、用户管理、角色权限、系统设置
 - 操作日志、登录日志、系统配置
 
 还没做的（在 [设计方案](docs/DESIGN.md) 里有完整规划）：
 
-- 细粒度权限（数据行权限、字段级脱敏）—— 现在只有粗粒度的角色
+- 细粒度权限（数据行权限、字段级脱敏）—— 目前是角色 + 权限点
 - 插件系统
-- 视图设计器（列表列、表单布局的拖拽配置）—— 现在是按字段自动生成
+- 视图设计器（列表列、表单布局的拖拽配置）—— 目前是按字段的显示开关控制
+- 关联字段（reference）的实际联动查询
 - 文件存储的具体上传下载接口
 - 通知中心、监控指标
 - 多租户
