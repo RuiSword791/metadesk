@@ -21,14 +21,29 @@ func NewHandler(db *gorm.DB, secret string) *Handler {
 	return &Handler{db: db, secret: secret}
 }
 
+// hasCompleted 是否存在任意一条完成记录（兼容旧数据里状态分散在多行的情况）
+func hasCompleted(db *gorm.DB) bool {
+	var s models.InstallState
+	return db.Where("completed = ?", true).First(&s).Error == nil
+}
+
+// latestState 取最新一条安装状态；没有就创建一条。用于 SaveStep/Finish 共用同一行。
+func latestState(db *gorm.DB) *models.InstallState {
+	var s models.InstallState
+	if err := db.Order("id desc").First(&s).Error; err != nil {
+		s = models.InstallState{Step: 1, Data: "{}"}
+		_ = db.Create(&s).Error
+	}
+	return &s
+}
+
 // Status 查询初始化状态
 func (h *Handler) Status(c *gin.Context) {
-	var s models.InstallState
-	result := h.db.Order("id desc").First(&s)
-	if result.Error != nil {
-		response.OK(c, gin.H{"completed": false, "step": 1})
+	if hasCompleted(h.db) {
+		response.OK(c, gin.H{"completed": true, "step": 5})
 		return
 	}
+	s := latestState(h.db)
 	response.OK(c, gin.H{"completed": s.Completed, "step": s.Step})
 }
 
@@ -44,8 +59,7 @@ func (h *Handler) SaveStep(c *gin.Context) {
 		response.BadRequest(c, "参数错误")
 		return
 	}
-	var s models.InstallState
-	h.db.Order("id desc").FirstOrCreate(&s, models.InstallState{Step: 1, Data: "{}"})
+	s := latestState(h.db)
 
 	var merged map[string]interface{}
 	_ = json.Unmarshal([]byte(s.Data), &merged)
@@ -98,9 +112,8 @@ func (h *Handler) Finish(c *gin.Context) {
 		return
 	}
 
-	// 已初始化则拒绝
-	var existing models.InstallState
-	if h.db.Order("id desc").First(&existing).Error == nil && existing.Completed {
+	// 已初始化则拒绝（兼容状态分散在多行的旧数据）
+	if hasCompleted(h.db) {
 		response.Fail(c, 409, "系统已初始化")
 		return
 	}
@@ -189,11 +202,10 @@ func (h *Handler) Finish(c *gin.Context) {
 		}
 	}
 
-	var s models.InstallState
-	tx.Order("id desc").FirstOrCreate(&s, models.InstallState{Step: 1})
-	s.Completed = true
-	s.Step = 5
-	if err := tx.Save(&s).Error; err != nil {
+	// 先清掉历史遗留的多行状态，只保留一条，避免写入行与读取行错位
+	tx.Where("1 = 1").Delete(&models.InstallState{})
+	s := &models.InstallState{Step: 5, Data: "{}", Completed: true}
+	if err := tx.Create(s).Error; err != nil {
 		tx.Rollback()
 		response.Fail(c, 500, "更新安装状态失败")
 		return
@@ -206,11 +218,7 @@ func (h *Handler) Finish(c *gin.Context) {
 
 // RequireSetup 未完成初始化时要求走向导（在 main 里作为全局判断）
 func (h *Handler) IsCompleted() bool {
-	var s models.InstallState
-	if h.db.Order("id desc").First(&s).Error != nil {
-		return false
-	}
-	return s.Completed
+	return hasCompleted(h.db)
 }
 
 func (h *Handler) RegisterPublic(r *gin.RouterGroup) {
