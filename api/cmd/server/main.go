@@ -66,16 +66,21 @@ func main() {
 		sysH.Register(protected)
 	}
 
-	// 静态文件（前端构建产物）
-	webDir := os.Getenv("MD_WEB_DIR")
-	if webDir == "" {
-		webDir = "web/dist"
-	}
-	if _, err := os.Stat(webDir); err == nil {
-		r.Static("/assets", filepath.Join(webDir, "assets"))
-		r.NoRoute(func(c *gin.Context) {
-			c.File(filepath.Join(webDir, "index.html"))
-		})
+	// 静态文件：嵌入模式（单 exe）优先，否则读磁盘目录
+	if hasEmbeddedWeb() {
+		registerEmbeddedWeb(r)
+	} else {
+		webDir := os.Getenv("MD_WEB_DIR")
+		if webDir == "" {
+			webDir = "web/dist"
+		}
+		if _, err := os.Stat(filepath.Join(webDir, "index.html")); err == nil {
+			r.Static("/assets", filepath.Join(webDir, "assets"))
+			webIndex := filepath.Join(webDir, "index.html")
+			r.NoRoute(func(c *gin.Context) {
+				c.File(webIndex)
+			})
+		}
 	}
 
 	addr := ":" + cfg.ServerPort
