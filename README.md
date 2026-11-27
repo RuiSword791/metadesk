@@ -22,6 +22,12 @@
 
 ## 快速开始
 
+### 方式一：Windows 单机版（不用装任何东西）
+
+到 Releases 下载 `metadesk-windows.zip`，解压后双击 `启动.bat`，浏览器打开 `http://localhost:8080`。前端、后端、数据库都在这一个 exe 里，关掉窗口就停，数据留在同目录的 `data/`。
+
+### 方式二：Docker Compose（推荐长期运行）
+
 需要 Docker 和 Docker Compose。
 
 ```bash
