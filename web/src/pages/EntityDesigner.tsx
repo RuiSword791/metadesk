@@ -12,7 +12,7 @@ const fieldTypes = [
   { value: 'boolean', label: '布尔' }, { value: 'date', label: '日期' },
   { value: 'datetime', label: '日期时间' }, { value: 'enum', label: '枚举' },
   { value: 'multiselect', label: '多选' }, { value: 'email', label: '邮箱' },
-  { value: 'url', label: 'URL' }, { value: 'reference', label: '关联' },
+  { value: 'url', label: 'URL' }, { value: 'relation', label: '关联记录' },
   { value: 'image', label: '图片' }, { value: 'file', label: '文件' },
   { value: 'richtext', label: '富文本' }, { value: 'json', label: 'JSON' },
 ]
@@ -20,6 +20,7 @@ const fieldTypes = [
 const typesWithOptions = ['enum', 'multiselect']
 const typesWithRange = ['number', 'integer']
 const typesWithLength = ['string', 'text']
+const typesWithRef = ['relation']
 
 export default function EntityDesigner() {
   const { id } = useParams()
@@ -30,10 +31,12 @@ export default function EntityDesigner() {
   const [editing, setEditing] = useState<any>(null)
   const [form] = Form.useForm()
   const [formType, setFormType] = useState('string')
+  const [allEntities, setAllEntities] = useState<any[]>([])
 
   const load = () => {
     api.get(`/meta/entities/${id}`).then(setData).catch(() => {})
     api.get(`/meta/entities/${id}/versions`).then(setVersions).catch(() => {})
+    api.get('/meta/entities').then((list: any[]) => setAllEntities(list.filter((x: any) => x.status === 'published'))).catch(() => {})
   }
   useEffect(() => { load() }, [id])
 
@@ -46,7 +49,7 @@ export default function EntityDesigner() {
     form.resetFields()
     let options: any = {}
     if (f) {
-      try { options = JSON.parse(f.options || '{}') } catch {}
+      try { const o = JSON.parse(f.options || '{}'); options = (o && typeof o === 'object' && !Array.isArray(o)) ? o : {} } catch {}
     }
     setFormType(f?.type || 'string')
     form.setFieldsValue({
@@ -61,6 +64,8 @@ export default function EntityDesigner() {
       min_length: options.min_length, max_length: options.max_length,
       pattern: options.pattern, format: options.format,
       placeholder: options.placeholder, help: options.help,
+      ref_entity: options.ref_entity, ref_title: options.ref_title,
+      ref_multiple: !!options.multiple,
     })
     setModalOpen(true)
   }
@@ -85,6 +90,12 @@ export default function EntityDesigner() {
       if (values.max_length !== undefined && values.max_length !== null) options.max_length = Number(values.max_length)
       if (values.pattern) options.pattern = values.pattern
       if (values.format) options.format = values.format
+    }
+    if (typesWithRef.includes(values.type)) {
+      if (!values.ref_entity) { message.warning('请选择关联实体'); return }
+      options.ref_entity = values.ref_entity
+      if (values.ref_title) options.ref_title = values.ref_title
+      options.multiple = !!values.ref_multiple
     }
     if (values.placeholder) options.placeholder = values.placeholder
     if (values.help) options.help = values.help
@@ -126,11 +137,12 @@ export default function EntityDesigner() {
     { title: '必填', dataIndex: 'required', render: (v: boolean) => v ? <Tag color="red">是</Tag> : <Text type="secondary">否</Text> },
     {
       title: '展示', key: 'display', render: (_: any, r: any) => {
-        let o: any = {}; try { o = JSON.parse(r.options || '{}') } catch {}
-        return <Space size={4}>
+        let o: any = {}; try { const x = JSON.parse(r.options || '{}'); o = (x && typeof x === 'object' && !Array.isArray(x)) ? x : {} } catch {}
+        return <Space size={4} wrap>
           {o.show_in_list !== false && <Tag>列表</Tag>}
           {o.show_in_form !== false && <Tag>表单</Tag>}
           {o.unique && <Tag color="orange">唯一</Tag>}
+          {(r.type === 'relation' || r.type === 'reference') && <Tag color="purple">→ {allEntities.find((e: any) => e.code === o.ref_entity)?.name || o.ref_entity || '未配置'}{o.multiple ? ' (多)' : ''}</Tag>}
         </Space>
       },
     },
@@ -201,6 +213,22 @@ export default function EntityDesigner() {
           <Form.Item name="enumValues" label="枚举值" extra="枚举/多选专用，用逗号分隔">
             <Input placeholder="active,inactive" disabled={!typesWithOptions.includes(formType)} />
           </Form.Item>
+          {typesWithRef.includes(formType) && (
+            <div style={{ background: '#f7f7fa', padding: 12, borderRadius: 6, marginBottom: 12 }}>
+              <div style={{ fontWeight: 600, marginBottom: 8, color: '#555' }}>关联设置</div>
+              <Form.Item name="ref_entity" label="关联到实体" rules={[{ required: true, message: '请选择关联实体' }]} extra="只允许关联已发布的实体">
+                <Select placeholder="选择一个实体" options={allEntities.map((e: any) => ({ value: e.code, label: `${e.name} (${e.code})` }))} />
+              </Form.Item>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'center' }}>
+                <Form.Item name="ref_title" label="显示字段" extra="留空则用该实体的标题字段">
+                  <Input placeholder="如：name" />
+                </Form.Item>
+                <Form.Item name="ref_multiple" label="可多选" valuePropName="checked">
+                  <Switch />
+                </Form.Item>
+              </div>
+            </div>
+          )}
           {(typesWithRange.includes(formType)) && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <Form.Item name="min" label="最小值"><Input type="number" placeholder="不限" /></Form.Item>
