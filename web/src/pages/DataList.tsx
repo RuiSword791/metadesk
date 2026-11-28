@@ -24,6 +24,7 @@ export default function DataList() {
   const { code } = useParams()
   const [entity, setEntity] = useState<any>(null)
   const [fields, setFields] = useState<any[]>([])
+  const [view, setView] = useState<any>(null) // 视图配置：list_columns / form_groups
   const [rows, setRows] = useState<any[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -65,6 +66,7 @@ export default function DataList() {
         const refs = (d.fields || []).filter((f: any) => f.type === 'relation' || f.type === 'reference')
           .map((f: any) => parseOptions(f).ref_entity).filter(Boolean)
         if (refs.length) loadRefOptions(Array.from(new Set(refs)) as string[])
+        api.get(`/meta/entities/${e.id}/view`).then(setView).catch(() => setView(null))
       })
     }).catch(() => {})
   }
@@ -247,7 +249,14 @@ export default function DataList() {
     }
   }
 
-  const listFields = fields.filter((f: any) => parseOptions(f).show_in_list !== false).slice(0, 10)
+  // 列表列：优先按视图配置的勾选和顺序，缺省回退到字段的 show_in_list
+  const listFields = (() => {
+    const byCode = new Map(fields.map((f: any) => [f.code, f]))
+    if (view && Array.isArray(view.list_columns) && view.list_columns.length) {
+      return view.list_columns.map((c: string) => byCode.get(c)).filter(Boolean) as any[]
+    }
+    return fields.filter((f: any) => parseOptions(f).show_in_list !== false).slice(0, 10)
+  })()
   const columns: any[] = [
     {
       title: 'ID', dataIndex: 'id', width: 70,
@@ -369,17 +378,42 @@ export default function DataList() {
 
       <Modal title={editing ? '编辑记录' : '新增记录'} open={modalOpen} onOk={save} onCancel={() => setModalOpen(false)} okText="保存" width={560}>
         <Form form={form} layout="vertical" style={{ marginTop: 20 }}>
-          {fields.filter((f: any) => parseOptions(f).show_in_form !== false).map((f: any) => {
-            const o = parseOptions(f)
-            return (
-              <Form.Item key={f.code} name={f.code} label={f.name}
-                extra={o.help}
-                rules={f.required && !o.readonly ? [{ required: true, message: `请输入${f.name}` }] : []}
-                valuePropName={f.type === 'boolean' && !o.readonly ? 'checked' : 'value'}>
-                {renderField(f)}
-              </Form.Item>
-            )
-          })}
+          {(() => {
+            const renderFormItem = (f: any) => {
+              const o = parseOptions(f)
+              return (
+                <Form.Item key={f.code} name={f.code} label={f.name}
+                  extra={o.help}
+                  rules={f.required && !o.readonly ? [{ required: true, message: `请输入${f.name}` }] : []}
+                  valuePropName={f.type === 'boolean' && !o.readonly ? 'checked' : 'value'}>
+                  {renderField(f)}
+                </Form.Item>
+              )
+            }
+            const byCode = new Map(fields.map((f: any) => [f.code, f]))
+            const groups = view?.form_groups
+            if (Array.isArray(groups) && groups.length) {
+              const grouped = new Set(groups.flatMap((g: any) => g.fields || []))
+              const rest = fields.filter((f: any) => !grouped.has(f.code) && parseOptions(f).show_in_form !== false)
+              return <>
+                {groups.map((g: any, gi: number) => (
+                  <div key={gi} style={{ marginBottom: 12 }}>
+                    {g.title && <div style={{ fontWeight: 600, marginBottom: 8, paddingBottom: 4, borderBottom: '1px solid #f0f0f0' }}>{g.title}</div>}
+                    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, g.columns || 1))}, 1fr)`, gap: 12 }}>
+                      {(g.fields || []).map((c: string) => byCode.get(c)).filter(Boolean).map((f: any) => renderFormItem(f))}
+                    </div>
+                  </div>
+                ))}
+                {rest.length > 0 && <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 8, paddingBottom: 4, borderBottom: '1px solid #f0f0f0' }}>其它字段</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+                    {rest.map((f: any) => renderFormItem(f))}
+                  </div>
+                </div>}
+              </>
+            }
+            return fields.filter((f: any) => parseOptions(f).show_in_form !== false).map(renderFormItem)
+          })()}
         </Form>
       </Modal>
 

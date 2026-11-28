@@ -166,8 +166,6 @@ type LoginLog struct {
 // ---------- 工具 ----------
 
 func ToJSON(v interface{}) string {
-	if v == nil { return "{}" }
 	b, _ := json.Marshal(v)
-	if string(b) == "null" { return "{}" }
 	return string(b)
 }

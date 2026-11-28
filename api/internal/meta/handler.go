@@ -58,10 +58,12 @@ func (h *Handler) CreateEntity(c *gin.Context) {
 	if titleField == "" {
 		titleField = "name"
 	}
+	entityOptions := "{}"
+	if req.Options != nil { entityOptions = models.ToJSON(req.Options) }
 	e := models.Entity{
 		AppID: 1, Code: req.Code, Name: req.Name, TitleField: titleField,
 		Icon: req.Icon, IsTree: req.IsTree, Status: "draft",
-		Options: models.ToJSON(req.Options),
+		Options: entityOptions,
 	}
 	if err := h.db.Create(&e).Error; err != nil {
 		response.Fail(c, 500, err.Error())
@@ -104,9 +106,72 @@ func (h *Handler) UpdateEntity(c *gin.Context) {
 	if req.TitleField != "" {
 		e.TitleField = req.TitleField
 	}
-	e.Options = models.ToJSON(req.Options)
+	// 合并 Options：编辑基本信息时保留已有的 view 配置
+	merged := map[string]interface{}{}
+	_ = json.Unmarshal([]byte(e.Options), &merged)
+	oldView := merged["view"]
+	for k, v := range req.Options { merged[k] = v }
+	if _, sent := req.Options["view"]; !sent && oldView != nil {
+		merged["view"] = oldView
+	}
+	e.Options = models.ToJSON(merged)
 	h.db.Save(&e)
 	response.OK(c, e)
+}
+
+// GetView 读取实体的列表/表单视图配置
+func (h *Handler) GetView(c *gin.Context) {
+	id := c.Param("id")
+	var e models.Entity
+	if err := h.db.First(&e, id).Error; err != nil {
+		response.Fail(c, 404, "实体不存在")
+		return
+	}
+	view := parseView(e.Options)
+	response.OK(c, view)
+}
+
+// SaveView 保存视图配置（写入 Entity.Options 的 view 节点）
+func (h *Handler) SaveView(c *gin.Context) {
+	id := c.Param("id")
+	var e models.Entity
+	if err := h.db.First(&e, id).Error; err != nil {
+		response.Fail(c, 404, "实体不存在")
+		return
+	}
+	var req struct {
+		ListColumns []string `json:"list_columns"`
+		FormGroups  []struct {
+			Title   string   `json:"title"`
+			Columns int      `json:"columns"`
+			Fields  []string `json:"fields"`
+		} `json:"form_groups"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	opts := map[string]interface{}{}
+	_ = json.Unmarshal([]byte(e.Options), &opts)
+	view := map[string]interface{}{
+		"list_columns": req.ListColumns,
+		"form_groups":  req.FormGroups,
+	}
+	opts["view"] = view
+	e.Options = models.ToJSON(opts)
+	h.db.Save(&e)
+	response.OK(c, view)
+}
+
+// parseView 从 Entity.Options 解析视图配置，缺省返回 nil
+func parseView(options string) map[string]interface{} {
+	var opts map[string]interface{}
+	if json.Unmarshal([]byte(options), &opts) != nil { return nil }
+	v, ok := opts["view"]
+	if !ok { return nil }
+	m, ok := v.(map[string]interface{})
+	if !ok { return nil }
+	return m
 }
 
 func (h *Handler) DeleteEntity(c *gin.Context) {
@@ -161,10 +226,12 @@ func (h *Handler) AddField(c *gin.Context) {
 		response.Fail(c, 409, "字段编码已存在")
 		return
 	}
+	options := "{}"
+	if req.Options != nil { options = models.ToJSON(req.Options) }
 	f := models.Field{
 		EntityID: e.ID, Code: req.Code, Name: req.Name, Type: req.Type,
 		Required: req.Required, DefaultVal: models.ToJSON(req.DefaultVal),
-		Options: models.ToJSON(req.Options), Sort: req.Sort,
+		Options: options, Sort: req.Sort,
 	}
 	if err := h.db.Create(&f).Error; err != nil {
 		response.Fail(c, 500, err.Error())
@@ -189,7 +256,7 @@ func (h *Handler) UpdateField(c *gin.Context) {
 	f.Type = req.Type
 	f.Required = req.Required
 	f.DefaultVal = models.ToJSON(req.DefaultVal)
-	f.Options = models.ToJSON(req.Options)
+	if req.Options != nil { f.Options = models.ToJSON(req.Options) } else { f.Options = "{}" }
 	f.Sort = req.Sort
 	h.db.Save(&f)
 	response.OK(c, f)
@@ -324,6 +391,8 @@ func (h *Handler) Register(r *gin.RouterGroup) {
 	r.GET("/meta/entities", h.ListEntities)
 	r.POST("/meta/entities", h.CreateEntity)
 	r.GET("/meta/entities/:id", h.GetEntity)
+	r.GET("/meta/entities/:id/view", h.GetView)
+	r.PUT("/meta/entities/:id/view", h.SaveView)
 	r.PUT("/meta/entities/:id", h.UpdateEntity)
 	r.DELETE("/meta/entities/:id", h.DeleteEntity)
 	r.POST("/meta/entities/:id/fields", h.AddField)
